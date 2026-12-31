@@ -34,7 +34,7 @@ cd ../build
 (cd jni && aapt add ../unaligned.apk lib/armeabi/libwebcamsetup.so >/dev/null)
 zipalign -f 4 unaligned.apk aligned.apk
 [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias key -keyalg RSA \
-	-sigalg SHA1withRSA -keysize 2048 -validity 10000 -dname CN=Webcam
+	-sigalg SHA1withRSA -keysize 2048 -validity 10000 -dname CN=NEX-Webcam
 apksigner sign --ks "$key" --ks-pass pass:android --v1-signing-enabled true --v2-signing-enabled false \
 	--v3-signing-enabled false --min-sdk-version 10 --out Webcam.apk aligned.apk
 echo "built build/Webcam.apk"
