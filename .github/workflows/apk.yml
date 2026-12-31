@@ -75,7 +75,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: Webcam
-      - run: gh release create "$GITHUB_REF_NAME" Webcam.apk --title "NEX-Webcam ${GITHUB_REF_NAME#v}" --notes "$NOTES"
+      # The title is only the version: the OpenMemories app list wants it equal to the app's version.
+      - run: gh release create "$GITHUB_REF_NAME" Webcam.apk --title "${GITHUB_REF_NAME#v}" --notes "$NOTES"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
