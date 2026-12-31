@@ -37,8 +37,9 @@ camera's own stored settings can change: the USB setting and PAL/NTSC, both only
 ## Install
 
 The app is installed like any other for these cameras, with [Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE):
-`pmca-console.py install -f build/Webcam.apk`. For an update, first set the camera's USB setting back to Mass Storage
-(settings list, Troubleshooting) and switch the camera off and on.
+`pmca-console.py install -f Webcam.apk`. The file is on the [releases page](../../releases), or see Build below.
+For an update, first set the camera's USB setting back to Mass Storage (settings list, Troubleshooting) and switch the
+camera off and on.
 
 ## On the camera
 
@@ -147,6 +148,10 @@ while H.264 runs work. Not tested: face detection with a real face, the camera's
 
 The first build makes a signing key, `debug.keystore`. Updates only install if they are signed with the same key,
 so keep it (it is not in the repository).
+
+GitHub builds the app as well (`.github/workflows/apk.yml`). A tag with the app's version, like `v1.0`, makes a release
+with the APK. That needs the signing key as the repository secret `KEYSTORE_BASE64`: the output of
+`base64 debug.keystore`.
 
 `TEST_ACCESS=1 ./build.sh` builds a test version whose driver lets the computer run root commands on the camera over
 USB. Never pass that one on.

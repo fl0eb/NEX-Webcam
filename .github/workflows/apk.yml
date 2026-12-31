@@ -1,0 +1,85 @@
+# Builds Webcam.apk. A tag like v1.0 also makes a release with it, signed with the key in the secret KEYSTORE_BASE64
+# (the base64 text of debug.keystore). Started by hand it only builds, without the secret the key is a throwaway one.
+name: APK
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  # Tools and kernel source with their SHA-256. Debian 13 brings the ARM compiler the modules were tested with (14.2).
+  KERNEL_URL: https://prodgpl.blob.core.windows.net/download/DI/NEX-5R/linux-kernel.tar.gz
+  KERNEL_SUM: bf46cc1c4406a07a45bd5ac4ccf998072c04d3fcbdf264014edddb7fb94e12dc
+  ANDROID_URL: https://dl.google.com/android/repository/platform-23_r03.zip
+  ANDROID_SUM: 4b4bcddead3319708275c54c76294707bfaa953d767e34f1a5b599f3edd0076c
+  R8_URL: https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.5.35/r8-8.5.35.jar
+  R8_SUM: 4733945987ee0a840fafc34080b135259e01678412e07212b23f706334290294
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version
+        if: github.ref_type == 'tag'
+        run: |
+          v=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but the app has version $v."; exit 1; }
+      - name: Install tools
+        run: |
+          apt-get update -q
+          apt-get install -qy --no-install-recommends curl ca-certificates unzip make perl gcc libc6-dev \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi openjdk-21-jdk-headless aapt zipalign apksigner
+      - name: Download the kernel source and the Android files
+        run: |
+          mkdir "$RUNNER_TEMP/dl" && cd "$RUNNER_TEMP/dl"
+          get() { curl -fsSL --retry 5 -o "$1" "$2" && echo "$3  $1" | sha256sum -c; }
+          get kernel.tar.gz "$KERNEL_URL" "$KERNEL_SUM"
+          get android.zip "$ANDROID_URL" "$ANDROID_SUM"
+          get r8.jar "$R8_URL" "$R8_SUM"
+          unzip -qj android.zip '*/android.jar'
+      - name: Prepare the kernel source
+        run: ./prepare-kernel.sh "$RUNNER_TEMP/dl/kernel.tar.gz"
+      - name: Get the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            (umask 077; echo "$KEYSTORE_BASE64" | base64 -di >debug.keystore)
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::The secret KEYSTORE_BASE64 is missing."; exit 1
+          else
+            echo "::warning::No secret KEYSTORE_BASE64: signed with a throwaway key, not an update for an installed app."
+          fi
+      - name: Build
+        run: |
+          export ANDROID_JAR="$RUNNER_TEMP/dl/android.jar" R8_JAR="$RUNNER_TEMP/dl/r8.jar"
+          export JAVA_HOME=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
+          ./build.sh
+          rm -f debug.keystore
+          echo "::notice::$(sha256sum build/Webcam.apk)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Webcam
+          path: build/Webcam.apk
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Webcam
+      - run: gh release create "$GITHUB_REF_NAME" Webcam.apk --title "NEX-Webcam ${GITHUB_REF_NAME#v}" --notes "$NOTES"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES: |
+            For the Sony NEX-6 with firmware 1.03. How to install and use it: see the README.
+
+            Unofficial app, at your own risk. Installing such apps can, in the worst case, leave a camera unusable.
